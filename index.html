@@ -2,16 +2,25 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>مصاريفي - المرحلة الثالثة</title>
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>مصاريفي</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+  <meta name="theme-color" content="#F7F9F6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="مصاريفي">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <script>if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){});</script>
+  <!-- Tailwind CSS (محلي) -->
+  <script src="tailwind.js"></script>
   <!-- Google Fonts: Cairo -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="icons.js"></script>
   <style>
     :root {
       --bg-outer: #E5EAE4;
@@ -686,11 +695,36 @@
     }
 
     function saveState() {
+      let raw = '';
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        raw = JSON.stringify(state);
+        localStorage.setItem(STORAGE_KEY, raw);
       } catch (e) {
         console.error('Save error', e);
       }
+      if (raw) idbSet(raw);
+    }
+
+    // نسخة احتياطية ثانية في IndexedDB (تحمي من مسح localStorage)
+    function idbOpen() {
+      return new Promise((res, rej) => {
+        try {
+          const rq = indexedDB.open('masarifi_backup', 1);
+          rq.onupgradeneeded = () => rq.result.createObjectStore('kv');
+          rq.onsuccess = () => res(rq.result);
+          rq.onerror = () => rej(rq.error);
+        } catch (e) { rej(e); }
+      });
+    }
+    function idbSet(raw) {
+      idbOpen().then(db => { db.transaction('kv', 'readwrite').objectStore('kv').put(raw, 'state'); }).catch(() => {});
+    }
+    function idbGet() {
+      return idbOpen().then(db => new Promise(res => {
+        const rq = db.transaction('kv').objectStore('kv').get('state');
+        rq.onsuccess = () => res(rq.result || null);
+        rq.onerror = () => res(null);
+      })).catch(() => null);
     }
 
     // ==========================================
@@ -5365,6 +5399,14 @@
     document.addEventListener('DOMContentLoaded', () => {
       initSwipeBackGesture();
       render();
+      // استرجاع تلقائي إذا فُقدت بيانات localStorage وبقيت نسخة IndexedDB
+      if (!localStorage.getItem(STORAGE_KEY)) {
+        idbGet().then(raw => {
+          if (raw) {
+            try { localStorage.setItem(STORAGE_KEY, raw); state = loadState(); render(); } catch (e) {}
+          }
+        });
+      }
     });
   </script>
 </body>
